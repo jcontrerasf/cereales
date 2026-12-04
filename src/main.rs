@@ -4,12 +4,16 @@ mod app;
 mod buffer;
 mod mcp;
 mod monitor;
+mod theme;
 mod view;
 
 const DEFAULT_MCP_PORT: u16 = 7878;
 
 fn main() -> eframe::Result {
-    let mut mcp_port = std::env::var("CEREALES_MCP_PORT").ok().and_then(|p| p.parse().ok()).or(Some(DEFAULT_MCP_PORT));
+    let mut mcp_port = std::env::var("CEREALES_MCP_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .or(Some(DEFAULT_MCP_PORT));
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {

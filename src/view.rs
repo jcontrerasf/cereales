@@ -9,6 +9,7 @@ use egui::{Color32, FontId, RichText, Stroke, Ui, UiBuilder, Vec2, vec2};
 
 use crate::buffer::{Kind, Line, LogBuffer};
 use crate::monitor::{BAUD_RATES, Flow, LineEnding, Monitor, Parity, default_log_dir, parse_hex};
+use crate::theme::{self, icon};
 
 const FONT_SIZE: f32 = 13.0;
 const TS_CHARS: usize = 13; // "HH:MM:SS.mmm "
@@ -46,6 +47,7 @@ pub struct Pane {
     timestamps: bool,
     wrap: bool,
     filter: String,
+    filter_open: bool,
     filter_cache: FilterCache,
     wrap_cache: WrapCache,
     input: String,
@@ -67,6 +69,7 @@ impl Pane {
             timestamps: false,
             wrap: true,
             filter: String::new(),
+            filter_open: false,
             filter_cache: FilterCache::default(),
             wrap_cache: WrapCache::default(),
             input: String::new(),
@@ -80,68 +83,87 @@ impl Pane {
 
     pub fn ui(&mut self, ui: &mut Ui, ports: &mut PortCache) {
         let mon = Arc::clone(&self.mon);
-        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-        egui::Frame::new().inner_margin(4.0).show(ui, |ui| {
-            self.toolbar(ui, &mon, ports);
-            if self.show_settings {
-                self.settings_row(ui, &mon);
-            }
+        let outer = egui::Frame::new().inner_margin(egui::Margin {
+            left: 8,
+            right: 8,
+            top: 8,
+            bottom: 6,
         });
-        ui.separator();
+        outer.show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            theme::card(theme::SURFACE).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                self.toolbar(ui, &mon, ports);
+                if self.show_settings {
+                    ui.add_space(2.0);
+                    self.settings_row(ui, &mon);
+                }
+            });
 
-        let bottom_h = 2.0 * ui.spacing().interact_size.y + 14.0;
-        let avail = ui.available_size();
-        let log_size = vec2(avail.x, (avail.y - bottom_h).max(40.0));
-        ui.allocate_ui(log_size, |ui| {
-            ui.set_min_size(log_size);
-            match self.view {
-                ViewMode::Text => self.text_view(ui, &mon),
-                ViewMode::Hex => self.hex_view(ui, &mon),
-            }
+            let bottom_h = 36.0 + 6.0 + 20.0 + 6.0;
+            let avail = ui.available_size();
+            let log_size = vec2(avail.x, (avail.y - bottom_h).max(40.0));
+            ui.allocate_ui(log_size, |ui| {
+                egui::Frame::new()
+                    .fill(theme::LOG_BG)
+                    .stroke(Stroke::new(1.0, theme::BORDER))
+                    .corner_radius(theme::RADIUS + 2)
+                    .inner_margin(egui::Margin {
+                        left: 10,
+                        right: 4,
+                        top: 6,
+                        bottom: 4,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_min_size(ui.available_size());
+                        match self.view {
+                            ViewMode::Text => self.text_view(ui, &mon),
+                            ViewMode::Hex => self.hex_view(ui, &mon),
+                        }
+                    });
+            });
+            self.input_row(ui, &mon);
+            self.status_row(ui, &mon);
         });
-        ui.separator();
-        self.input_row(ui, &mon);
-        self.status_row(ui, &mon);
     }
 
     fn toolbar(&mut self, ui: &mut Ui, mon: &Arc<Monitor>, ports: &mut PortCache) {
         let cfg = mon.cfg();
         let running = mon.is_running();
-        let compact = ui.available_width() < 900.0;
-        let label = |ui: &mut Ui, t: &str| {
-            if !compact {
-                ui.label(t);
-            }
-        };
+        let narrow = ui.available_width() < 820.0;
         ui.horizontal_wrapped(|ui| {
-            label(ui, "Vista");
-            egui::ComboBox::from_id_salt(("view", mon.id))
-                .width(60.0)
-                .selected_text(if self.view == ViewMode::Text { "Text" } else { "Hex" })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.view, ViewMode::Text, "Text");
-                    ui.selectable_value(&mut self.view, ViewMode::Hex, "Hex");
-                });
-
-            label(ui, "Puerto");
+            ui.spacing_mut().item_spacing.x = 6.0;
+            // --- conexión ---
             let port_label = if cfg.port.is_empty() {
-                "— puerto —".to_string()
+                "Elegir puerto".to_string()
             } else {
                 std::path::Path::new(&cfg.port)
                     .file_name()
                     .map_or(cfg.port.clone(), |f| f.to_string_lossy().into_owned())
             };
             let r = egui::ComboBox::from_id_salt(("port", mon.id))
-                .width(if compact { 90.0 } else { 130.0 })
-                .selected_text(port_label)
+                .width(if narrow { 92.0 } else { 130.0 })
+                .selected_text(format!("{}  {port_label}", icon::USB))
                 .show_ui(ui, |ui| {
                     ports.refresh_if_old();
                     if ports.ports.is_empty() {
-                        ui.label("No hay puertos");
+                        ui.label(RichText::new("No hay puertos").color(theme::MUTED));
                     }
                     for (name, desc) in &ports.ports {
-                        let text = if desc.is_empty() { name.clone() } else { format!("{name}  {desc}") };
-                        if ui.selectable_label(cfg.port == *name, text).clicked() {
+                        let mut job = LayoutJob::default();
+                        job.append(
+                            name,
+                            0.0,
+                            TextFormat::simple(FontId::proportional(13.5), theme::TEXT),
+                        );
+                        if !desc.is_empty() {
+                            job.append(
+                                &format!("   {desc}"),
+                                0.0,
+                                TextFormat::simple(FontId::proportional(11.5), theme::MUTED),
+                            );
+                        }
+                        if ui.selectable_label(cfg.port == *name, job).clicked() {
                             let n = name.clone();
                             mon.update_cfg(|c| c.port = n);
                         }
@@ -150,15 +172,18 @@ impl Pane {
             if r.response.clicked() {
                 ports.refresh();
             }
-            r.response.on_hover_text(&cfg.port);
-            if ui.small_button("⟳").on_hover_text("Refrescar puertos").clicked() {
+            r.response.on_hover_text(if cfg.port.is_empty() {
+                "Puerto serie"
+            } else {
+                &cfg.port
+            });
+            if theme::icon_btn(ui, icon::ARROW_CLOCKWISE, "Refrescar puertos").clicked() {
                 ports.refresh();
             }
 
-            label(ui, "Baud");
             egui::ComboBox::from_id_salt(("baud", mon.id))
-                .width(80.0)
-                .selected_text(cfg.baud.to_string())
+                .width(86.0)
+                .selected_text(format!("{}  {}", icon::WAVE_SINE, cfg.baud))
                 .show_ui(ui, |ui| {
                     for &b in BAUD_RATES {
                         if ui.selectable_label(cfg.baud == b, b.to_string()).clicked() {
@@ -169,36 +194,60 @@ impl Pane {
                     ui.horizontal(|ui| {
                         let r = ui.add(
                             egui::TextEdit::singleline(&mut self.custom_baud)
-                                .hint_text("otro")
+                                .hint_text("otro…")
                                 .desired_width(70.0),
                         );
-                        if (ui.button("OK").clicked()
+                        if (ui.button(icon::CHECK).clicked()
                             || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                             && let Ok(b) = self.custom_baud.trim().parse::<u32>()
                         {
                             mon.update_cfg(|c| c.baud = b);
                         }
                     });
-                });
+                })
+                .response
+                .on_hover_text("Baud rate (cambia sin desconectar)");
 
-            label(ui, "Fin de línea");
-            egui::ComboBox::from_id_salt(("le", mon.id))
-                .width(60.0)
-                .selected_text(cfg.line_ending.label())
-                .show_ui(ui, |ui| {
-                    for le in LineEnding::ALL {
-                        if ui.selectable_label(cfg.line_ending == le, le.label()).clicked() {
-                            mon.update_cfg(|c| c.line_ending = le);
+            if !narrow {
+                egui::ComboBox::from_id_salt(("le", mon.id))
+                    .width(58.0)
+                    .selected_text(format!(
+                        "{}  {}",
+                        icon::ARROW_ELBOW_DOWN_LEFT,
+                        cfg.line_ending.label()
+                    ))
+                    .show_ui(ui, |ui| {
+                        for le in LineEnding::ALL {
+                            if ui
+                                .selectable_label(cfg.line_ending == le, le.label())
+                                .clicked()
+                            {
+                                mon.update_cfg(|c| c.line_ending = le);
+                            }
                         }
-                    }
-                });
+                    })
+                    .response
+                    .on_hover_text("Fin de línea al enviar");
+            }
 
-            let (txt, color) = if running {
-                ("■ Detener", Color32::from_rgb(0xb0, 0x3a, 0x3a))
+            let clicked = if running {
+                theme::solid_btn(
+                    ui,
+                    icon::STOP,
+                    if narrow { "" } else { "Detener" },
+                    Color32::from_rgb(0xc2, 0x41, 0x41),
+                )
             } else {
-                ("▶ Iniciar", Color32::from_rgb(0x2b, 0x6c, 0xd8))
-            };
-            if ui.add(egui::Button::new(RichText::new(txt).color(Color32::WHITE)).fill(color)).clicked() {
+                theme::solid_btn(
+                    ui,
+                    icon::PLAY,
+                    if narrow { "" } else { "Iniciar" },
+                    theme::ACCENT,
+                )
+            }
+            .on_hover_text(if running { "Desconectar" } else { "Conectar" })
+            .clicked();
+            if clicked {
                 if running {
                     mon.stop();
                 } else {
@@ -206,92 +255,240 @@ impl Pane {
                 }
             }
 
-            ui.separator();
-            if ui.button("🗑").on_hover_text("Limpiar").clicked() {
-                mon.buf().clear();
-            }
-            if ui.selectable_label(self.autoscroll, "⬇").on_hover_text("Autoscroll").clicked() {
-                self.autoscroll = !self.autoscroll;
+            theme::vsep(ui);
+
+            // --- vista ---
+            theme::segmented(
+                ui,
+                &mut self.view,
+                &[
+                    (ViewMode::Text, icon::TEXT_T, "Texto"),
+                    (ViewMode::Hex, icon::BINARY, "Hex"),
+                ],
+            );
+            if theme::icon_toggle(
+                ui,
+                &mut self.autoscroll,
+                icon::ARROW_LINE_DOWN,
+                "Autoscroll",
+            )
+            .changed()
+            {
                 self.scroll_to_end = self.autoscroll;
             }
-            ui.selectable_value_toggle(&mut self.timestamps, "🕐", "Timestamps");
-            ui.selectable_value_toggle(&mut self.wrap, "↩", "Ajuste de línea");
-            let mut ar = cfg.auto_reconnect;
-            if ui.selectable_value_toggle(&mut ar, "🔄", "Reconectar automáticamente").changed() {
-                mon.update_cfg(|c| c.auto_reconnect = ar);
-            }
             let rec = mon.recording();
-            let rec_txt = if rec.is_some() { RichText::new("⏺").color(Color32::RED) } else { RichText::new("⏺") };
             let hover = match &rec {
                 Some(p) => format!("Grabando en {}\nClic para detener", p.display()),
                 None => "Grabar log a .txt".into(),
             };
-            if ui.selectable_label(rec.is_some(), rec_txt).on_hover_text(hover).clicked() {
+            if theme::icon_toggle_color(ui, rec.is_some(), icon::RECORD, &hover, theme::RED)
+                .clicked()
+            {
                 if rec.is_some() {
                     mon.stop_recording();
                 } else if let Err(e) = mon.start_recording() {
                     self.status = Some((format!("No se pudo grabar: {e}"), true));
                 }
             }
-            ui.selectable_value_toggle(&mut self.show_settings, "⚙", "Más opciones");
+            let mut ar = cfg.auto_reconnect;
+            if narrow {
+                ui.menu_button(
+                    RichText::new(icon::DOTS_THREE_VERTICAL)
+                        .size(16.0)
+                        .color(theme::MUTED),
+                    |ui| {
+                        ui.checkbox(&mut self.timestamps, format!("{}  Timestamps", icon::CLOCK));
+                        ui.checkbox(
+                            &mut self.wrap,
+                            format!("{}  Ajuste de línea", icon::TEXT_INDENT),
+                        );
+                        if ui
+                            .checkbox(
+                                &mut ar,
+                                format!("{}  Reconectar solo", icon::ARROWS_CLOCKWISE),
+                            )
+                            .changed()
+                        {
+                            mon.update_cfg(|c| c.auto_reconnect = ar);
+                        }
+                        ui.checkbox(
+                            &mut self.show_settings,
+                            format!("{}  Más opciones", icon::SLIDERS_HORIZONTAL),
+                        );
+                        ui.separator();
+                        ui.menu_button(
+                            format!(
+                                "{}  Fin de línea: {}",
+                                icon::ARROW_ELBOW_DOWN_LEFT,
+                                cfg.line_ending.label()
+                            ),
+                            |ui| {
+                                for le in LineEnding::ALL {
+                                    if ui
+                                        .selectable_label(cfg.line_ending == le, le.label())
+                                        .clicked()
+                                    {
+                                        mon.update_cfg(|c| c.line_ending = le);
+                                    }
+                                }
+                            },
+                        );
+                        if ui.button(format!("{}  Limpiar", icon::TRASH)).clicked() {
+                            mon.buf().clear();
+                            ui.close();
+                        }
+                    },
+                )
+                .response
+                .on_hover_text("Más");
+            } else {
+                theme::icon_toggle(ui, &mut self.timestamps, icon::CLOCK, "Timestamps");
+                theme::icon_toggle(ui, &mut self.wrap, icon::TEXT_INDENT, "Ajuste de línea");
+                if theme::icon_toggle(
+                    ui,
+                    &mut ar,
+                    icon::ARROWS_CLOCKWISE,
+                    "Reconectar automáticamente",
+                )
+                .changed()
+                {
+                    mon.update_cfg(|c| c.auto_reconnect = ar);
+                }
+                if theme::icon_btn(ui, icon::TRASH, "Limpiar").clicked() {
+                    mon.buf().clear();
+                }
+                theme::icon_toggle(
+                    ui,
+                    &mut self.show_settings,
+                    icon::SLIDERS_HORIZONTAL,
+                    "Más opciones",
+                );
+                theme::vsep(ui);
+            }
 
-            ui.separator();
-            ui.add(
-                egui::TextEdit::singleline(&mut self.filter)
-                    .hint_text("🔍 filtrar")
-                    .desired_width(if compact { 70.0 } else { 120.0 }),
-            );
+            // --- filtro (en paneles angostos se abre desde la lupa) ---
+            let active = !self.filter.is_empty();
+            if narrow && !self.filter_open && !active {
+                if theme::icon_btn(ui, icon::MAGNIFYING_GLASS, "Filtrar").clicked() {
+                    self.filter_open = true;
+                }
+                return;
+            }
+            egui::Frame::new()
+                .fill(theme::SURFACE2)
+                .corner_radius(theme::RADIUS)
+                .inner_margin(egui::Margin::symmetric(8, 0))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(icon::MAGNIFYING_GLASS).color(if active {
+                        theme::ACCENT
+                    } else {
+                        theme::MUTED
+                    }));
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut self.filter)
+                            .frame(egui::Frame::NONE)
+                            .hint_text("Filtrar")
+                            .desired_width(if narrow { 80.0 } else { 120.0 })
+                            .margin(egui::Margin::symmetric(0, 6)),
+                    );
+                    if self.filter_open && narrow {
+                        if !r.has_focus()
+                            && !r.lost_focus()
+                            && self.filter.is_empty()
+                            && !r.hovered()
+                        {
+                            r.request_focus();
+                        }
+                        if r.lost_focus() && self.filter.is_empty() {
+                            self.filter_open = false;
+                        }
+                    }
+                    if active && theme::icon_btn(ui, icon::X, "Quitar filtro").clicked() {
+                        self.filter.clear();
+                        self.filter_open = false;
+                    }
+                });
         });
     }
 
     fn settings_row(&mut self, ui: &mut Ui, mon: &Arc<Monitor>) {
         let cfg = mon.cfg();
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        let section = |ui: &mut Ui, t: &str| {
+            ui.label(RichText::new(t).small().color(theme::MUTED));
+        };
+        theme::card(theme::SURFACE2.gamma_multiply(0.6)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.label("Data bits");
-                egui::ComboBox::from_id_salt(("db", mon.id))
-                    .width(40.0)
-                    .selected_text(cfg.data_bits.to_string())
-                    .show_ui(ui, |ui| {
+                section(ui, "FORMATO");
+                let combo =
+                    |ui: &mut Ui, id: &str, w: f32, text: String, add: &mut dyn FnMut(&mut Ui)| {
+                        egui::ComboBox::from_id_salt((id, mon.id))
+                            .width(w)
+                            .selected_text(text)
+                            .show_ui(ui, |ui| add(ui));
+                    };
+                combo(
+                    ui,
+                    "db",
+                    48.0,
+                    format!("{} bits", cfg.data_bits),
+                    &mut |ui| {
                         for b in [5u8, 6, 7, 8] {
-                            if ui.selectable_label(cfg.data_bits == b, b.to_string()).clicked() {
+                            if ui
+                                .selectable_label(cfg.data_bits == b, format!("{b} bits"))
+                                .clicked()
+                            {
                                 mon.update_cfg(|c| c.data_bits = b);
                             }
                         }
-                    });
-                ui.label("Stop bits");
-                egui::ComboBox::from_id_salt(("sb", mon.id))
-                    .width(40.0)
-                    .selected_text(cfg.stop_bits.to_string())
-                    .show_ui(ui, |ui| {
+                    },
+                );
+                combo(ui, "par", 60.0, format!("{:?}", cfg.parity), &mut |ui| {
+                    for p in [Parity::None, Parity::Odd, Parity::Even] {
+                        if ui
+                            .selectable_label(cfg.parity == p, format!("{p:?}"))
+                            .clicked()
+                        {
+                            mon.update_cfg(|c| c.parity = p);
+                        }
+                    }
+                });
+                combo(
+                    ui,
+                    "sb",
+                    60.0,
+                    format!("{} stop", cfg.stop_bits),
+                    &mut |ui| {
                         for b in [1u8, 2] {
-                            if ui.selectable_label(cfg.stop_bits == b, b.to_string()).clicked() {
+                            if ui
+                                .selectable_label(cfg.stop_bits == b, format!("{b} stop"))
+                                .clicked()
+                            {
                                 mon.update_cfg(|c| c.stop_bits = b);
                             }
                         }
-                    });
-                ui.label("Paridad");
-                egui::ComboBox::from_id_salt(("par", mon.id))
-                    .width(60.0)
-                    .selected_text(format!("{:?}", cfg.parity))
-                    .show_ui(ui, |ui| {
-                        for p in [Parity::None, Parity::Odd, Parity::Even] {
-                            if ui.selectable_label(cfg.parity == p, format!("{p:?}")).clicked() {
-                                mon.update_cfg(|c| c.parity = p);
-                            }
-                        }
-                    });
-                ui.label("Flujo");
-                egui::ComboBox::from_id_salt(("flow", mon.id))
-                    .width(80.0)
-                    .selected_text(format!("{:?}", cfg.flow))
-                    .show_ui(ui, |ui| {
+                    },
+                );
+                combo(
+                    ui,
+                    "flow",
+                    80.0,
+                    format!("Flujo: {:?}", cfg.flow),
+                    &mut |ui| {
                         for f in [Flow::None, Flow::Software, Flow::Hardware] {
-                            if ui.selectable_label(cfg.flow == f, format!("{f:?}")).clicked() {
+                            if ui
+                                .selectable_label(cfg.flow == f, format!("{f:?}"))
+                                .clicked()
+                            {
                                 mon.update_cfg(|c| c.flow = f);
                             }
                         }
-                    });
+                    },
+                );
+
+                theme::vsep(ui);
+                section(ui, "LÍNEAS");
                 let mut dtr = cfg.dtr;
                 if ui.checkbox(&mut dtr, "DTR").changed() {
                     mon.update_cfg(|c| c.dtr = dtr);
@@ -300,16 +497,20 @@ impl Pane {
                 if ui.checkbox(&mut rts, "RTS").changed() {
                     mon.update_cfg(|c| c.rts = rts);
                 }
-                if ui.button("↺ Reset").on_hover_text("Pulso RTS (EN) estilo ESP32").clicked()
+                if ui
+                    .button(format!("{}  Reset", icon::POWER))
+                    .on_hover_text("Pulso RTS (EN) estilo ESP32")
+                    .clicked()
                     && let Err(e) = mon.reset_device()
                 {
                     self.status = Some((e, true));
                 }
 
-                ui.separator();
+                theme::vsep(ui);
+                section(ui, "LOGS");
                 let dir = cfg.log_dir.clone().unwrap_or_else(default_log_dir);
                 if ui
-                    .button("📁 Carpeta de logs")
+                    .button(format!("{}  Carpeta", icon::FOLDER_SIMPLE))
                     .on_hover_text(dir.display().to_string())
                     .clicked()
                 {
@@ -321,11 +522,13 @@ impl Pane {
                         }
                     });
                 }
-                if ui.button("📂").on_hover_text("Abrir carpeta de logs").clicked() {
+                if theme::icon_btn(ui, icon::FOLDER_OPEN, "Abrir carpeta de logs").clicked() {
                     let _ = std::fs::create_dir_all(&dir);
                     let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
                 }
-                if ui.button("💾 Guardar buffer").on_hover_text("Volcar el log visible a .txt").clicked() {
+                if theme::icon_btn(ui, icon::FLOPPY_DISK, "Guardar el buffer visible a .txt")
+                    .clicked()
+                {
                     self.status = Some(match mon.save_snapshot() {
                         Ok(p) => (format!("Guardado {}", p.display()), false),
                         Err(e) => (e, true),
@@ -333,8 +536,10 @@ impl Pane {
                 }
                 let mut strip = cfg.log_strip_ansi;
                 if ui
-                    .checkbox(&mut strip, "Grabar sin ANSI")
-                    .on_hover_text("Sí: texto limpio con timestamp. No: bytes crudos tal cual llegan")
+                    .checkbox(&mut strip, "Sin ANSI")
+                    .on_hover_text(
+                        "Sí: texto limpio con timestamp. No: bytes crudos tal cual llegan",
+                    )
                     .changed()
                 {
                     mon.update_cfg(|c| c.log_strip_ansi = strip);
@@ -367,8 +572,14 @@ impl Pane {
             buf.len() as u64
         };
 
-        let mut sa = if wrap { egui::ScrollArea::vertical() } else { egui::ScrollArea::both() };
-        sa = sa.auto_shrink([false, false]).stick_to_bottom(self.autoscroll);
+        let mut sa = if wrap {
+            egui::ScrollArea::vertical()
+        } else {
+            egui::ScrollArea::both()
+        };
+        sa = sa
+            .auto_shrink([false, false])
+            .stick_to_bottom(self.autoscroll);
         if self.scroll_to_end {
             sa = sa.vertical_scroll_offset(f32::MAX);
             self.scroll_to_end = false;
@@ -391,14 +602,24 @@ impl Pane {
                 return;
             }
             let draw = |ui: &mut Ui, line: &Line, row: u64, rows: u64| {
-                let job = line_job(line, self.timestamps, &font, &theme, wrap.then_some(cols as f32 * cw));
+                let job = line_job(
+                    line,
+                    self.timestamps,
+                    &font,
+                    &theme,
+                    wrap.then_some(cols as f32 * cw),
+                );
                 let galley = ui.fonts_mut(|f| f.layout_job(job));
                 let rect = egui::Rect::from_min_size(
                     origin + vec2(0.0, row as f32 * row_h),
                     vec2(content_w, rows as f32 * row_h),
                 );
                 ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-                    ui.add(egui::Label::new(galley).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
+                    ui.add(
+                        egui::Label::new(galley)
+                            .selectable(true)
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    );
                 });
             };
             if wrap {
@@ -446,7 +667,11 @@ impl Pane {
                     let mut asc = String::with_capacity(16);
                     for &b in raw.range(start..end) {
                         hex.push_str(&format!("{b:02x} "));
-                        asc.push(if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' });
+                        asc.push(if b.is_ascii_graphic() || b == b' ' {
+                            b as char
+                        } else {
+                            '.'
+                        });
                     }
                     let mut job = LayoutJob::default();
                     let f = |c| TextFormat::simple(font.clone(), c);
@@ -459,110 +684,133 @@ impl Pane {
     }
 
     fn input_row(&mut self, ui: &mut Ui, mon: &Arc<Monitor>) {
-        ui.horizontal(|ui| {
-            ui.selectable_value_toggle(&mut self.input_hex, "HEX", "Enviar como bytes hex (ej: 01 02 ff)");
-            let w = ui.available_width() - 70.0;
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.input)
-                    .font(egui::TextStyle::Monospace)
-                    .hint_text(if self.input_hex { "01 02 ff…" } else { "Mensaje a enviar (Enter)" })
-                    .desired_width(w),
-            );
-            if r.has_focus() && !self.history.is_empty() {
-                let (up, down) = ui.input(|i| (i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::ArrowDown)));
-                if up {
-                    let p = self.hist_pos.map_or(self.history.len() - 1, |p| p.saturating_sub(1));
-                    self.hist_pos = Some(p);
-                    self.input = self.history[p].clone();
-                } else if down && let Some(p) = self.hist_pos {
-                    if p + 1 < self.history.len() {
-                        self.hist_pos = Some(p + 1);
-                        self.input = self.history[p + 1].clone();
-                    } else {
-                        self.hist_pos = None;
-                        self.input.clear();
-                    }
-                }
-            }
-            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Enviar").clicked() || enter) && !self.input.is_empty() {
-                let le = mon.cfg().line_ending;
-                let res = if self.input_hex {
-                    parse_hex(&self.input).and_then(|b| mon.send(&b, &format!("[hex] {}", self.input)))
-                } else {
-                    let mut b = self.input.as_bytes().to_vec();
-                    b.extend_from_slice(le.bytes());
-                    mon.send(&b, &self.input)
-                };
-                match res {
-                    Ok(()) => {
-                        if self.history.last() != Some(&self.input) {
-                            self.history.push(self.input.clone());
+        theme::card(theme::SURFACE)
+            .inner_margin(egui::Margin::symmetric(6, 4))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    theme::icon_toggle(
+                        ui,
+                        &mut self.input_hex,
+                        icon::BINARY,
+                        "Enviar como bytes hex (ej: 01 02 ff)",
+                    );
+                    let w = ui.available_width() - 40.0;
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut self.input)
+                            .font(egui::TextStyle::Monospace)
+                            .frame(egui::Frame::NONE)
+                            .margin(egui::Margin::symmetric(4, 6))
+                            .hint_text(if self.input_hex {
+                                "01 02 ff…"
+                            } else {
+                                "Enviar al dispositivo…"
+                            })
+                            .desired_width(w),
+                    );
+                    if r.has_focus() && !self.history.is_empty() {
+                        let (up, down) = ui.input(|i| {
+                            (
+                                i.key_pressed(egui::Key::ArrowUp),
+                                i.key_pressed(egui::Key::ArrowDown),
+                            )
+                        });
+                        if up {
+                            let p = self
+                                .hist_pos
+                                .map_or(self.history.len() - 1, |p| p.saturating_sub(1));
+                            self.hist_pos = Some(p);
+                            self.input = self.history[p].clone();
+                        } else if down && let Some(p) = self.hist_pos {
+                            if p + 1 < self.history.len() {
+                                self.hist_pos = Some(p + 1);
+                                self.input = self.history[p + 1].clone();
+                            } else {
+                                self.hist_pos = None;
+                                self.input.clear();
+                            }
                         }
-                        self.hist_pos = None;
-                        self.input.clear();
-                        self.status = None;
                     }
-                    Err(e) => self.status = Some((e, true)),
-                }
-                r.request_focus();
-            }
-        });
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let send = theme::solid_btn(ui, icon::PAPER_PLANE_RIGHT, "", theme::ACCENT)
+                        .on_hover_text("Enviar");
+                    if (send.clicked() || enter) && !self.input.is_empty() {
+                        let le = mon.cfg().line_ending;
+                        let res = if self.input_hex {
+                            parse_hex(&self.input)
+                                .and_then(|b| mon.send(&b, &format!("[hex] {}", self.input)))
+                        } else {
+                            let mut b = self.input.as_bytes().to_vec();
+                            b.extend_from_slice(le.bytes());
+                            mon.send(&b, &self.input)
+                        };
+                        match res {
+                            Ok(()) => {
+                                if self.history.last() != Some(&self.input) {
+                                    self.history.push(self.input.clone());
+                                }
+                                self.hist_pos = None;
+                                self.input.clear();
+                                self.status = None;
+                            }
+                            Err(e) => self.status = Some((e, true)),
+                        }
+                        r.request_focus();
+                    }
+                });
+            });
     }
 
     fn status_row(&mut self, ui: &mut Ui, mon: &Arc<Monitor>) {
         let cfg = mon.cfg();
         ui.horizontal(|ui| {
-            let (dot, color, txt) = if mon.is_connected() {
-                ("⏺", Color32::from_rgb(0x5c, 0xc8, 0x5c), "conectado")
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (color, txt) = if mon.is_connected() {
+                (theme::GREEN, "Conectado")
             } else if mon.is_running() {
-                ("⏺", Color32::from_rgb(0xd7, 0xba, 0x48), "esperando puerto")
+                (theme::YELLOW, "Esperando puerto")
             } else {
-                ("⏺", Color32::GRAY, "detenido")
+                (theme::MUTED, "Detenido")
             };
-            ui.label(RichText::new(dot).color(color));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(theme::dot(color, 9.0));
+                ui.label(RichText::new(txt).small().color(color));
+            });
+            let small = |t: String| RichText::new(t).small().color(theme::MUTED);
             let (lines, first) = {
                 let b = mon.buf();
                 (b.len(), b.first_no())
             };
-            ui.label(
-                RichText::new(format!(
-                    "{txt} · {} @ {} {}{}{} · {lines} líneas (desde #{first}) · RX {} · TX {}",
-                    std::path::Path::new(&cfg.port).file_name().map_or("—".into(), |f| f.to_string_lossy()),
-                    cfg.baud,
-                    cfg.data_bits,
-                    match cfg.parity {
-                        Parity::None => 'N',
-                        Parity::Odd => 'O',
-                        Parity::Even => 'E',
-                    },
-                    cfg.stop_bits,
-                    human_bytes(mon.rx_bytes.load(std::sync::atomic::Ordering::Relaxed)),
-                    human_bytes(mon.tx_bytes.load(std::sync::atomic::Ordering::Relaxed)),
-                ))
-                .small()
-                .weak(),
-            );
+            let parity = match cfg.parity {
+                Parity::None => 'N',
+                Parity::Odd => 'O',
+                Parity::Even => 'E',
+            };
+            ui.label(small(format!(
+                "{} {}{}{}",
+                cfg.baud, cfg.data_bits, parity, cfg.stop_bits
+            )));
+            ui.label(small(format!("{}  {lines}", icon::LIST_BULLETS)))
+                .on_hover_text(format!("{lines} líneas en memoria (desde la #{first})"));
+            ui.label(small(format!(
+                "{} {}   {} {}",
+                icon::ARROW_DOWN,
+                human_bytes(mon.rx_bytes.load(std::sync::atomic::Ordering::Relaxed)),
+                icon::ARROW_UP,
+                human_bytes(mon.tx_bytes.load(std::sync::atomic::Ordering::Relaxed)),
+            )))
+            .on_hover_text("Recibido / enviado");
             if let Some((msg, err)) = &self.status {
-                let c = if *err { Color32::from_rgb(0xe0, 0x5a, 0x5a) } else { ui.visuals().weak_text_color() };
-                ui.label(RichText::new(msg).small().color(c));
+                let c = if *err { theme::RED } else { theme::MUTED };
+                let ic = if *err {
+                    icon::WARNING
+                } else {
+                    icon::CHECK_CIRCLE
+                };
+                ui.label(RichText::new(format!("{ic} {msg}")).small().color(c));
             }
         });
-    }
-}
-
-trait ToggleExt {
-    fn selectable_value_toggle(&mut self, v: &mut bool, icon: &str, hover: &str) -> egui::Response;
-}
-
-impl ToggleExt for Ui {
-    fn selectable_value_toggle(&mut self, v: &mut bool, icon: &str, hover: &str) -> egui::Response {
-        let mut r = self.selectable_label(*v, icon).on_hover_text(hover);
-        if r.clicked() {
-            *v = !*v;
-            r.mark_changed();
-        }
-        r
     }
 }
 
@@ -582,13 +830,12 @@ struct Theme {
 }
 
 impl Theme {
-    fn new(ui: &Ui) -> Self {
-        let dark = ui.visuals().dark_mode;
+    fn new(_ui: &Ui) -> Self {
         Self {
-            text: ui.visuals().text_color(),
-            dim: ui.visuals().weak_text_color(),
-            tx: if dark { Color32::from_rgb(0x6f, 0xc8, 0xf0) } else { Color32::from_rgb(0x10, 0x60, 0xa0) },
-            sys: if dark { Color32::from_rgb(0xd7, 0xba, 0x48) } else { Color32::from_rgb(0x90, 0x70, 0x00) },
+            text: theme::TEXT,
+            dim: Color32::from_rgb(0x5c, 0x64, 0x73),
+            tx: theme::CYAN,
+            sys: theme::YELLOW,
         }
     }
 }
@@ -601,9 +848,16 @@ fn line_job(line: &Line, ts: bool, font: &FontId, th: &Theme, wrap_w: Option<f32
         Kind::Sys => th.sys,
     };
     if ts {
-        job.append(&format!("{} ", line.fmt_ts()), 0.0, TextFormat::simple(font.clone(), th.dim));
+        job.append(
+            &format!("{} ", line.fmt_ts()),
+            0.0,
+            TextFormat::simple(font.clone(), th.dim),
+        );
     }
-    let plain = TextFormat { italics: line.kind == Kind::Sys, ..TextFormat::simple(font.clone(), base) };
+    let plain = TextFormat {
+        italics: line.kind == Kind::Sys,
+        ..TextFormat::simple(font.clone(), base)
+    };
     let t = &line.text;
     let mut pos = 0usize;
     for s in &line.spans {
@@ -628,7 +882,11 @@ fn line_job(line: &Line, ts: bool, font: &FontId, th: &Theme, wrap_w: Option<f32
             color: fg,
             background: bg,
             italics: st.italic,
-            underline: if st.underline { Stroke::new(1.0, fg) } else { Stroke::NONE },
+            underline: if st.underline {
+                Stroke::new(1.0, fg)
+            } else {
+                Stroke::NONE
+            },
             ..Default::default()
         };
         job.append(&t[a..b], 0.0, fmt);
@@ -660,7 +918,10 @@ struct FilterCache {
 
 impl FilterCache {
     fn sync(&mut self, buf: &LogBuffer, filter: &str) {
-        if self.filter != filter || self.scanned_to < buf.first_no() || self.scanned_to > buf.end_no() {
+        if self.filter != filter
+            || self.scanned_to < buf.first_no()
+            || self.scanned_to > buf.end_no()
+        {
             self.filter = filter.to_string();
             self.scanned_to = buf.first_no();
             self.hits.clear();
@@ -698,7 +959,11 @@ impl WrapCache {
     }
 
     fn sync(&mut self, buf: &LogBuffer, cols: usize, ts: usize) {
-        if cols != self.cols || ts != self.ts || buf.layout_epoch != self.epoch || buf.first_no() < self.start_no {
+        if cols != self.cols
+            || ts != self.ts
+            || buf.layout_epoch != self.epoch
+            || buf.first_no() < self.start_no
+        {
             self.cols = cols;
             self.ts = ts;
             self.epoch = buf.layout_epoch;
@@ -733,7 +998,11 @@ impl WrapCache {
     }
 
     fn row_of(&self, i: usize) -> u64 {
-        if i == 0 { 0 } else { self.cum[i - 1] - self.base }
+        if i == 0 {
+            0
+        } else {
+            self.cum[i - 1] - self.base
+        }
     }
 
     fn rows_of(&self, i: usize) -> u64 {

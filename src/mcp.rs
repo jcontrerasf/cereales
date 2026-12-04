@@ -18,7 +18,8 @@ const TAG: &str = "[claude] ";
 
 pub fn serve(shared: Arc<Shared>, port: u16) -> Result<String, String> {
     let addr = format!("127.0.0.1:{port}");
-    let server = tiny_http::Server::http(&addr).map_err(|e| format!("no se pudo abrir {addr}: {e}"))?;
+    let server =
+        tiny_http::Server::http(&addr).map_err(|e| format!("no se pudo abrir {addr}: {e}"))?;
     let server = Arc::new(server);
     std::thread::Builder::new()
         .name("mcp".into())
@@ -79,8 +80,15 @@ fn handle_http(mut req: tiny_http::Request, shared: &Shared) {
     };
     let out = match msg {
         Value::Array(items) => {
-            let rs: Vec<Value> = items.into_iter().filter_map(|m| handle_rpc(m, shared)).collect();
-            if rs.is_empty() { None } else { Some(Value::Array(rs)) }
+            let rs: Vec<Value> = items
+                .into_iter()
+                .filter_map(|m| handle_rpc(m, shared))
+                .collect();
+            if rs.is_empty() {
+                None
+            } else {
+                Some(Value::Array(rs))
+            }
         }
         m => handle_rpc(m, shared),
     };
@@ -106,7 +114,10 @@ fn handle_rpc(msg: Value, shared: &Shared) -> Option<Value> {
     let id = id?; // notificaciones (sin id) → 202 sin cuerpo
     let result = match method {
         "initialize" => {
-            let ver = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL);
+            let ver = params
+                .get("protocolVersion")
+                .and_then(Value::as_str)
+                .unwrap_or(PROTOCOL);
             Ok(json!({
                 "protocolVersion": ver,
                 "capabilities": {"tools": {"listChanged": false}},
@@ -126,7 +137,11 @@ fn handle_rpc(msg: Value, shared: &Shared) -> Option<Value> {
                 Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
             })
         }
-        _ => Err(rpc_error(id.clone(), -32601, &format!("método desconocido: {method}"))),
+        _ => Err(rpc_error(
+            id.clone(),
+            -32601,
+            &format!("método desconocido: {method}"),
+        )),
     };
     Some(match result {
         Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
@@ -241,7 +256,10 @@ fn arg_str<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
 }
 
 fn arg_u64(a: &Value, k: &str) -> Option<u64> {
-    a.get(k).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+    a.get(k).and_then(|v| {
+        v.as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    })
 }
 
 fn arg_bool(a: &Value, k: &str) -> Option<bool> {
@@ -254,7 +272,9 @@ fn get_monitor(shared: &Shared, a: &Value) -> Result<Arc<Monitor>, String> {
         Some(Value::Number(n)) => n.to_string(),
         _ => return Err("falta `monitor`".into()),
     };
-    shared.find(&key).ok_or_else(|| format!("no existe el monitor `{key}`; usa list_monitors"))
+    shared
+        .find(&key)
+        .ok_or_else(|| format!("no existe el monitor `{key}`; usa list_monitors"))
 }
 
 fn monitor_info(m: &Monitor) -> Value {
@@ -282,23 +302,37 @@ fn fmt_line(no: u64, l: &crate::buffer::Line, ts: bool) -> String {
         Kind::Tx => "TX ",
         Kind::Sys => "## ",
     };
-    if ts { format!("{no}: [{}] {tag}{}", l.fmt_ts(), l.text) } else { format!("{no}: {tag}{}", l.text) }
+    if ts {
+        format!("{no}: [{}] {tag}{}", l.fmt_ts(), l.text)
+    } else {
+        format!("{no}: {tag}{}", l.text)
+    }
 }
 
 fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
     match name {
         "list_ports" => {
-            let v: Vec<Value> = list_ports().into_iter().map(|(p, d)| json!({"port": p, "description": d})).collect();
+            let v: Vec<Value> = list_ports()
+                .into_iter()
+                .map(|(p, d)| json!({"port": p, "description": d}))
+                .collect();
             Ok(serde_json::to_string_pretty(&v).unwrap())
         }
         "list_monitors" => {
-            let v: Vec<Value> = shared.monitors.read().unwrap().iter().map(|m| monitor_info(m)).collect();
+            let v: Vec<Value> = shared
+                .monitors
+                .read()
+                .unwrap()
+                .iter()
+                .map(|m| monitor_info(m))
+                .collect();
             Ok(serde_json::to_string_pretty(&v).unwrap())
         }
         "read_log" => {
             let m = get_monitor(shared, a)?;
             let ts = arg_bool(a, "timestamps").unwrap_or(true);
-            let max = arg_u64(a, "max_lines").map_or(MAX_READ_LINES, |n| (n as usize).clamp(1, MAX_READ_LINES));
+            let max = arg_u64(a, "max_lines")
+                .map_or(MAX_READ_LINES, |n| (n as usize).clamp(1, MAX_READ_LINES));
             let re = match arg_str(a, "grep") {
                 Some(p) => Some(regex::Regex::new(p).map_err(|e| format!("regex inválida: {e}"))?),
                 None => None,
@@ -309,7 +343,10 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
                 Some(s) => (s.max(b.first_no()), false),
                 None => {
                     let tail = arg_u64(a, "tail").unwrap_or(200) as usize;
-                    (end.saturating_sub(tail.min(max) as u64).max(b.first_no()), true)
+                    (
+                        end.saturating_sub(tail.min(max) as u64).max(b.first_no()),
+                        true,
+                    )
                 }
             };
             let mut out = Vec::new();
@@ -340,7 +377,11 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
                 "monitor #{} {} · {} · líneas {}..{} · next_line={}",
                 m.id,
                 m.cfg().port,
-                if m.is_connected() { "conectado" } else { "desconectado" },
+                if m.is_connected() {
+                    "conectado"
+                } else {
+                    "desconectado"
+                },
                 b.first_no(),
                 end,
                 next
@@ -348,7 +389,10 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
             if let Some(s) = arg_u64(a, "since_line")
                 && s < b.first_no()
             {
-                head.push_str(&format!(" · AVISO: se perdieron {} líneas (buffer circular)", b.first_no() - s));
+                head.push_str(&format!(
+                    " · AVISO: se perdieron {} líneas (buffer circular)",
+                    b.first_no() - s
+                ));
             }
             if truncated {
                 head.push_str(" · truncado: vuelve a leer con since_line=next_line");
@@ -387,7 +431,11 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
         }
         "open_monitor" => {
             let port = arg_str(a, "port").ok_or("falta `port`")?;
-            let port = if port.starts_with('/') { port.to_string() } else { format!("/dev/{port}") };
+            let port = if port.starts_with('/') {
+                port.to_string()
+            } else {
+                format!("/dev/{port}")
+            };
             let baud = arg_u64(a, "baud").map(|b| b as u32);
             if let Some(m) = shared.find(&port) {
                 if let Some(b) = baud {
@@ -396,9 +444,17 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
                 m.start();
                 let _ = shared.requests.send(AppReq::Focus(m.id));
                 shared.ctx.request_repaint();
-                return Ok(format!("ya existía; monitor #{}\n{}", m.id, monitor_info(&m)));
+                return Ok(format!(
+                    "ya existía; monitor #{}\n{}",
+                    m.id,
+                    monitor_info(&m)
+                ));
             }
-            let cfg = SerialConfig { port, baud: baud.unwrap_or(115200), ..Default::default() };
+            let cfg = SerialConfig {
+                port,
+                baud: baud.unwrap_or(115200),
+                ..Default::default()
+            };
             let m = shared.new_monitor(cfg);
             m.sys(&format!("{TAG}abrió este monitor"));
             m.start();
@@ -440,7 +496,11 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
             };
             m.update_cfg(|c| {
                 if let Some(p) = arg_str(a, "port") {
-                    c.port = if p.starts_with('/') { p.into() } else { format!("/dev/{p}") };
+                    c.port = if p.starts_with('/') {
+                        p.into()
+                    } else {
+                        format!("/dev/{p}")
+                    };
                 }
                 if let Some(b) = arg_u64(a, "baud") {
                     c.baud = b as u32;
@@ -505,7 +565,11 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
 /// Espera una línea completa que coincida con `pat` a partir de `cursor`.
 fn wait_lines(m: &Monitor, pat: &str, mut cursor: u64, a: &Value) -> Result<String, String> {
     let re = regex::Regex::new(pat).map_err(|e| format!("regex inválida: {e}"))?;
-    let timeout = a.get("timeout_s").and_then(Value::as_f64).unwrap_or(10.0).clamp(0.1, 300.0);
+    let timeout = a
+        .get("timeout_s")
+        .and_then(Value::as_f64)
+        .unwrap_or(10.0)
+        .clamp(0.1, 300.0);
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
     let mut seen = Vec::new();
     loop {
@@ -529,7 +593,10 @@ fn wait_lines(m: &Monitor, pat: &str, mut cursor: u64, a: &Value) -> Result<Stri
             }
         }
         if Instant::now() >= deadline {
-            return Err(format!("timeout de {timeout}s sin coincidencia · next_line={cursor}\n{}", seen.join("\n")));
+            return Err(format!(
+                "timeout de {timeout}s sin coincidencia · next_line={cursor}\n{}",
+                seen.join("\n")
+            ));
         }
         std::thread::sleep(Duration::from_millis(30));
     }

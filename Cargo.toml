@@ -16,6 +16,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 crossbeam-channel = "0.5"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+egui-phosphor = { version = "0.15", features = ["fill"] }
 
 [profile.release]
 opt-level = 3

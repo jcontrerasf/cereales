@@ -46,7 +46,9 @@ impl LineEnding {
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|l| l.label().eq_ignore_ascii_case(s))
+        Self::ALL
+            .into_iter()
+            .find(|l| l.label().eq_ignore_ascii_case(s))
     }
 }
 
@@ -159,7 +161,9 @@ impl Monitor {
         let port = if c.port.is_empty() {
             "(sin puerto)".to_string()
         } else {
-            Path::new(&c.port).file_name().map_or(c.port.clone(), |f| f.to_string_lossy().into_owned())
+            Path::new(&c.port)
+                .file_name()
+                .map_or(c.port.clone(), |f| f.to_string_lossy().into_owned())
         };
         format!("#{} {port} · {}", self.id, c.baud)
     }
@@ -169,7 +173,9 @@ impl Monitor {
     }
 
     pub fn is_running(&self) -> bool {
-        lock(&self.link).as_ref().is_some_and(|l| !l.handle.is_finished())
+        lock(&self.link)
+            .as_ref()
+            .is_some_and(|l| !l.handle.is_finished())
     }
 
     pub fn sys(&self, msg: &str) {
@@ -211,7 +217,9 @@ impl Monitor {
     }
 
     fn cmd(&self, c: Cmd) -> bool {
-        lock(&self.link).as_ref().is_some_and(|l| l.tx.send(c).is_ok())
+        lock(&self.link)
+            .as_ref()
+            .is_some_and(|l| l.tx.send(c).is_ok())
     }
 
     pub fn start(self: &Arc<Self>) {
@@ -357,7 +365,11 @@ fn open_port(cfg: &SerialConfig) -> serialport::Result<Box<dyn serialport::Seria
     };
     let mut p = serialport::new(&cfg.port, cfg.baud)
         .data_bits(data_bits)
-        .stop_bits(if cfg.stop_bits == 2 { StopBits::Two } else { StopBits::One })
+        .stop_bits(if cfg.stop_bits == 2 {
+            StopBits::Two
+        } else {
+            StopBits::One
+        })
         .parity(parity)
         .flow_control(flow)
         .timeout(Duration::from_millis(15))
@@ -381,7 +393,10 @@ fn worker(m: Arc<Monitor>, rx: Receiver<Cmd>) {
                     break;
                 }
                 if !reported_wait {
-                    m.sys(&format!("No se pudo abrir {}: {e}. Reintentando…", cfg.port));
+                    m.sys(&format!(
+                        "No se pudo abrir {}: {e}. Reintentando…",
+                        cfg.port
+                    ));
                     reported_wait = true;
                 }
                 match rx.recv_timeout(Duration::from_millis(500)) {
@@ -405,7 +420,9 @@ fn worker(m: Arc<Monitor>, rx: Receiver<Cmd>) {
                     Cmd::Stop => break 'outer,
                     Cmd::Write(b) => {
                         m.tx_bytes.fetch_add(b.len() as u64, Ordering::Relaxed);
-                        port.write_all(&b).and_then(|_| port.flush()).map_err(|e| e.to_string())
+                        port.write_all(&b)
+                            .and_then(|_| port.flush())
+                            .map_err(|e| e.to_string())
                     }
                     Cmd::Dtr(v) => port.write_data_terminal_ready(v).map_err(|e| e.to_string()),
                     Cmd::Rts(v) => port.write_request_to_send(v).map_err(|e| e.to_string()),
@@ -496,7 +513,10 @@ pub fn list_ports() -> Vec<(String, String)> {
 
 /// "01 02 ff" / "0102ff" → bytes.
 pub fn parse_hex(s: &str) -> Result<Vec<u8>, String> {
-    let clean: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let clean: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     let clean = clean.replace("0x", "").replace("0X", "");
     if !clean.len().is_multiple_of(2) {
         return Err("número impar de dígitos hex".into());

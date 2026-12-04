@@ -55,7 +55,13 @@ pub struct Line {
 
 impl Line {
     fn new(kind: Kind) -> Self {
-        Self { ts: Local::now(), kind, text: String::new(), spans: Vec::new(), chars: 0 }
+        Self {
+            ts: Local::now(),
+            kind,
+            text: String::new(),
+            spans: Vec::new(),
+            chars: 0,
+        }
     }
 
     fn push_char(&mut self, c: char, style: Style) {
@@ -92,7 +98,12 @@ impl LogSink {
             std::fs::create_dir_all(dir)?;
         }
         let f = File::options().create(true).append(true).open(&path)?;
-        Ok(Self { path, w: BufWriter::with_capacity(64 * 1024, f), strip, last_flush: Instant::now() })
+        Ok(Self {
+            path,
+            w: BufWriter::with_capacity(64 * 1024, f),
+            strip,
+            last_flush: Instant::now(),
+        })
     }
 
     fn write_line(&mut self, line: &Line) {
@@ -184,7 +195,8 @@ impl LogBuffer {
     }
 
     pub fn get(&self, no: u64) -> Option<&Line> {
-        no.checked_sub(self.first_no).and_then(|i| self.lines.get(i as usize))
+        no.checked_sub(self.first_no)
+            .and_then(|i| self.lines.get(i as usize))
     }
 
     pub fn by_index(&self, i: usize) -> &Line {
