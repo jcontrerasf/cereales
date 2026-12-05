@@ -29,8 +29,12 @@ pub enum AppReq {
 impl Shared {
     pub fn new_monitor(&self, cfg: SerialConfig) -> Arc<Monitor> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let auto_log = cfg.log_auto;
         let m = Monitor::new(id, cfg, self.ctx.clone());
         self.monitors.write().unwrap().push(Arc::clone(&m));
+        if auto_log && let Err(e) = m.start_recording() {
+            m.sys(&format!("No se pudo grabar: {e}"));
+        }
         m
     }
 

@@ -390,7 +390,8 @@ impl Pane {
                             .frame(egui::Frame::NONE)
                             .hint_text("Filtrar")
                             .desired_width(if narrow { 80.0 } else { 120.0 })
-                            .margin(egui::Margin::symmetric(0, 6)),
+                            .margin(egui::Margin::symmetric(0, 6))
+                            .align(egui::Align2::LEFT_CENTER),
                     );
                     if self.filter_open && narrow {
                         if !r.has_focus()
@@ -543,6 +544,20 @@ impl Pane {
                     .changed()
                 {
                     mon.update_cfg(|c| c.log_strip_ansi = strip);
+                }
+                let mut auto = cfg.log_auto;
+                if ui
+                    .checkbox(&mut auto, "Grabar siempre")
+                    .on_hover_text("Empieza a grabar a .txt solo al abrir la app o esta pestaña")
+                    .changed()
+                {
+                    mon.update_cfg(|c| c.log_auto = auto);
+                    if auto
+                        && mon.recording().is_none()
+                        && let Err(e) = mon.start_recording()
+                    {
+                        self.status = Some((format!("No se pudo grabar: {e}"), true));
+                    }
                 }
             });
         });
@@ -701,6 +716,7 @@ impl Pane {
                             .font(egui::TextStyle::Monospace)
                             .frame(egui::Frame::NONE)
                             .margin(egui::Margin::symmetric(4, 6))
+                            .align(egui::Align2::LEFT_CENTER)
                             .hint_text(if self.input_hex {
                                 "01 02 ff…"
                             } else {

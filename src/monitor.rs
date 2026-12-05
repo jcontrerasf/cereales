@@ -84,6 +84,8 @@ pub struct SerialConfig {
     pub log_dir: Option<PathBuf>,
     /// Al grabar: true = texto sin ANSI con timestamp, false = bytes crudos.
     pub log_strip_ansi: bool,
+    /// Empieza a grabar solo al abrir el monitor (un archivo nuevo por sesión).
+    pub log_auto: bool,
 }
 
 impl Default for SerialConfig {
@@ -101,6 +103,7 @@ impl Default for SerialConfig {
             auto_reconnect: true,
             log_dir: None,
             log_strip_ansi: true,
+            log_auto: false,
         }
     }
 }

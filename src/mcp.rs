@@ -231,7 +231,8 @@ fn tools() -> Value {
                 "dtr": {"type": "boolean"},
                 "rts": {"type": "boolean"},
                 "line_ending": {"type": "string", "enum": ["None", "LF", "CR", "CRLF"]},
-                "auto_reconnect": {"type": "boolean"}
+                "auto_reconnect": {"type": "boolean"},
+                "log_auto": {"type": "boolean", "description": "Grabar a .txt automáticamente al abrir el monitor (y empezar ahora si no graba)"}
             }, "required": ["monitor"]}
         },
         {
@@ -290,6 +291,7 @@ fn monitor_info(m: &Monitor) -> Value {
         "connected": m.is_connected(),
         "running": m.is_running(),
         "auto_reconnect": c.auto_reconnect,
+        "log_auto": c.log_auto,
         "first_line": b.first_no(),
         "next_line": b.complete_end_no(),
         "recording": b.sink.as_ref().map(|s| s.path.display().to_string()),
@@ -526,7 +528,13 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
                 if let Some(v) = arg_bool(a, "auto_reconnect") {
                     c.auto_reconnect = v;
                 }
+                if let Some(v) = arg_bool(a, "log_auto") {
+                    c.log_auto = v;
+                }
             });
+            if arg_bool(a, "log_auto") == Some(true) && m.recording().is_none() {
+                m.start_recording()?;
+            }
             m.sys(&format!("{TAG}cambió la configuración"));
             Ok(monitor_info(&m).to_string())
         }
