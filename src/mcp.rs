@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 
 use crate::app::{AppReq, Shared};
 use crate::buffer::Kind;
-use crate::monitor::{LineEnding, Monitor, Parity, SerialConfig, list_ports, parse_hex};
+use crate::monitor::{
+    LineEnding, Monitor, Parity, SerialConfig, list_ports, normalize_port, parse_hex,
+};
 
 const PROTOCOL: &str = "2025-06-18";
 const MAX_READ_LINES: usize = 2000;
@@ -150,7 +152,7 @@ fn handle_rpc(msg: Value, shared: &Shared) -> Option<Value> {
 }
 
 fn tools() -> Value {
-    let monitor = json!({"type": "string", "description": "id del monitor (ej. \"1\") o puerto (\"/dev/ttyUSB0\" o \"ttyUSB0\")"});
+    let monitor = json!({"type": "string", "description": "id del monitor (ej. \"1\") o puerto (\"/dev/ttyUSB0\", \"ttyUSB0\" o \"COM3\")"});
     json!([
         {
             "name": "list_ports",
@@ -433,11 +435,7 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
         }
         "open_monitor" => {
             let port = arg_str(a, "port").ok_or("falta `port`")?;
-            let port = if port.starts_with('/') {
-                port.to_string()
-            } else {
-                format!("/dev/{port}")
-            };
+            let port = normalize_port(port);
             let baud = arg_u64(a, "baud").map(|b| b as u32);
             if let Some(m) = shared.find(&port) {
                 if let Some(b) = baud {
@@ -498,11 +496,7 @@ fn call_tool(name: &str, a: &Value, shared: &Shared) -> Result<String, String> {
             };
             m.update_cfg(|c| {
                 if let Some(p) = arg_str(a, "port") {
-                    c.port = if p.starts_with('/') {
-                        p.into()
-                    } else {
-                        format!("/dev/{p}")
-                    };
+                    c.port = normalize_port(p);
                 }
                 if let Some(b) = arg_u64(a, "baud") {
                     c.baud = b as u32;

@@ -3,6 +3,7 @@ name = "cereal"
 version = "0.1.0"
 edition = "2024"
 description = "Monitor de puerto serial con pestañas, paneles, colores ANSI y servidor MCP"
+license = "GPL-3.0-or-later"
 authors = ["Julio Contreras"]
 
 [dependencies]

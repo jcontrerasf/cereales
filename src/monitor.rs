@@ -331,8 +331,31 @@ impl Drop for Monitor {
     }
 }
 
+/// Completa un nombre corto de puerto: `ttyUSB0` → `/dev/ttyUSB0`. En Windows (`COM3`) queda igual.
+pub fn normalize_port(p: &str) -> String {
+    if cfg!(windows) || p.starts_with('/') {
+        p.to_string()
+    } else {
+        format!("/dev/{p}")
+    }
+}
+
+/// Abre una carpeta en el explorador de archivos del sistema.
+pub fn open_folder(dir: &Path) {
+    let cmd = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(cmd).arg(dir).spawn();
+}
+
 pub fn default_log_dir() -> PathBuf {
+    // En Windows no hay HOME: se usa la carpeta del usuario (USERPROFILE).
     std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
         .join("cereales-logs")

@@ -8,7 +8,9 @@ use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontId, RichText, Stroke, Ui, UiBuilder, Vec2, vec2};
 
 use crate::buffer::{Kind, Line, LogBuffer};
-use crate::monitor::{BAUD_RATES, Flow, LineEnding, Monitor, Parity, default_log_dir, parse_hex};
+use crate::monitor::{
+    BAUD_RATES, Flow, LineEnding, Monitor, Parity, default_log_dir, open_folder, parse_hex,
+};
 use crate::theme::{self, icon};
 
 const FONT_SIZE: f32 = 13.0;
@@ -525,7 +527,7 @@ impl Pane {
                 }
                 if theme::icon_btn(ui, icon::FOLDER_OPEN, "Abrir carpeta de logs").clicked() {
                     let _ = std::fs::create_dir_all(&dir);
-                    let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+                    open_folder(&dir);
                 }
                 if theme::icon_btn(ui, icon::FLOPPY_DISK, "Guardar el buffer visible a .txt")
                     .clicked()

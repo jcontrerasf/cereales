@@ -3,6 +3,19 @@
 Monitor serial nativo (Rust + egui) con pestañas, pantalla dividida, ANSI, grabación a .txt
 y un servidor MCP para que Claude vea y use el mismo log que tú.
 
+## Descargas
+
+En [Releases](../../releases) hay:
+
+| Sistema | Archivo |
+|---|---|
+| Linux (Debian, Ubuntu, Mint…) | `cereales_<versión>_amd64.deb` (`sudo apt install ./cereales_*.deb`) |
+| Linux (cualquiera) | `cereales-<versión>-x86_64.AppImage` (darle permiso de ejecución) |
+| Windows | `cereales-<versión>-windows-x86_64.exe` (portable, no requiere instalación) |
+
+En Linux, para abrir los puertos sin `sudo` el usuario debe estar en el grupo `dialout`
+(`sudo usermod -aG dialout $USER` y volver a iniciar sesión).
+
 ## Compilar y ejecutar
 
 ```bash
@@ -60,3 +73,7 @@ socat -d -d pty,raw,echo=0,link=/tmp/ttyA pty,raw,echo=0,link=/tmp/ttyB &
 # abre /tmp/ttyA en Cereales y escribe en /tmp/ttyB
 printf '\e[32mI (10) ok\e[0m\r\n' > /tmp/ttyB
 ```
+
+## Licencia
+
+GPL-3.0 o posterior. Ver [LICENSE](LICENSE).
