@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#232838"/>
+      <stop offset="1" stop-color="#0e1014"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fb0ff"/>
+      <stop offset="1" stop-color="#5b8cff"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#5b8cff" stroke-opacity="0.35" stroke-width="3"/>
+  <!-- tren de bits UART: reposo alto, start bit, datos, stop bit -->
+  <path d="M40 92H70V148H96V92H122V148H160V92H216" fill="none" stroke="url(#wave)"
+        stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- prompt de terminal -->
+  <path d="M48 178l18 13-18 13" fill="none" stroke="#e6e9f0" stroke-width="9"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="78" y="198" width="34" height="9" rx="4.5" fill="#e6e9f0" opacity="0.85"/>
+</svg>

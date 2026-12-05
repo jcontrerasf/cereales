@@ -2,6 +2,8 @@
 name = "cereal"
 version = "0.1.0"
 edition = "2024"
+description = "Monitor de puerto serial con pestañas, paneles, colores ANSI y servidor MCP"
+authors = ["Julio Contreras"]
 
 [dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "persistence", "wayland", "x11"] }
@@ -17,6 +19,30 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 crossbeam-channel = "0.5"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 egui-phosphor = { version = "0.15", features = ["fill"] }
+
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.31"
+
+[package.metadata.deb]
+name = "cereales"
+maintainer = "Julio Contreras"
+section = "utils"
+extended-description = """\
+Monitor de puerto serial nativo: pestañas y paneles divididos, colores ANSI, vista hex, \
+filtro, grabación a .txt y un servidor MCP para que agentes lean y escriban el puerto."""
+depends = "$auto"
+assets = [
+    ["target/release/cereal", "usr/bin/", "755"],
+    ["packaging/linux/cereales.desktop", "usr/share/applications/", "644"],
+    ["assets/cereales.svg", "usr/share/icons/hicolor/scalable/apps/cereales.svg", "644"],
+    ["assets/cereales-16.png", "usr/share/icons/hicolor/16x16/apps/cereales.png", "644"],
+    ["assets/cereales-32.png", "usr/share/icons/hicolor/32x32/apps/cereales.png", "644"],
+    ["assets/cereales-48.png", "usr/share/icons/hicolor/48x48/apps/cereales.png", "644"],
+    ["assets/cereales-64.png", "usr/share/icons/hicolor/64x64/apps/cereales.png", "644"],
+    ["assets/cereales-128.png", "usr/share/icons/hicolor/128x128/apps/cereales.png", "644"],
+    ["assets/cereales-256.png", "usr/share/icons/hicolor/256x256/apps/cereales.png", "644"],
+    ["assets/cereales-512.png", "usr/share/icons/hicolor/512x512/apps/cereales.png", "644"],
+]
 
 [profile.release]
 opt-level = 3

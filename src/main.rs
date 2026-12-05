@@ -34,7 +34,11 @@ fn main() -> eframe::Result {
             .with_title("Cereales")
             .with_app_id("cereales")
             .with_inner_size([1200.0, 760.0])
-            .with_min_inner_size([480.0, 300.0]),
+            .with_min_inner_size([480.0, 300.0])
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/cereales-64.png"))
+                    .expect("ícono PNG válido"),
+            ),
         ..Default::default()
     };
     eframe::run_native(

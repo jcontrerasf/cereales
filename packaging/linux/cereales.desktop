@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Cereales
+GenericName=Serial Monitor
+GenericName[es]=Monitor serial
+Comment=Serial port monitor with tabs, splits, ANSI colors and MCP
+Comment[es]=Monitor de puerto serial con pestañas, paneles, colores ANSI y MCP
+Exec=cereal
+Icon=cereales
+Terminal=false
+Categories=Development;Utility;
+Keywords=serial;uart;tty;usb;monitor;terminal;esp32;arduino;
+StartupWMClass=cereales
